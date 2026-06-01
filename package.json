@@ -1,0 +1,26 @@
+{
+  "name": "divoom-timebox-evo-api",
+  "version": "1.0.0",
+  "description": "REST API for Divoom Timebox EVO",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "nodemon --exec 'node --env-file=.env -r ts-node/register' src/index.ts",
+    "build": "tsc",
+    "start": "node --env-file=.env dist/index.js",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "bluetooth-serial-port": "^2.2.5",
+    "express": "^4.18.2",
+    "multer": "^1.4.5-lts.1",
+    "node-divoom-timebox-evo": "^0.3.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/multer": "^1.4.11",
+    "@types/node": "^20.0.0",
+    "nodemon": "^3.0.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.3.0"
+  }
+}

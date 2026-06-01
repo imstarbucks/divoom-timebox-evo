@@ -1,0 +1,171 @@
+diff --git a/src/osx/BTSerialPortBinding.mm b/src/osx/BTSerialPortBinding.mm
+index 808ce9822872377806ba1c0bda7dfad3632325c3..8acf0dad0e3aa89f94738aa79dea8ddeb690fa19 100644
+--- a/src/osx/BTSerialPortBinding.mm
++++ b/src/osx/BTSerialPortBinding.mm
+@@ -75,15 +75,16 @@ void BTSerialPortBinding::EIO_AfterConnect(uv_work_t *req) {
+ 
+     Nan::TryCatch try_catch;
+ 
++    Local<Object> ctx_global = Nan::GetCurrentContext()->Global();
+     if (baton->status == 0) {
+-        baton->cb->Call(0, NULL);
++        baton->cb->Call(ctx_global, 0, nullptr);
+     } else {
+         char msg[80];
+         sprintf(msg, "Cannot connect: %d", baton->status);
+         Local<Value> argv[] = {
+             Nan::Error(msg)
+         };
+-        baton->ecb->Call(1, argv);
++        baton->ecb->Call(ctx_global, 1, argv);
+     }
+ 
+     if (try_catch.HasCaught()) {
+@@ -130,7 +131,7 @@ void BTSerialPortBinding::EIO_AfterWrite(uv_work_t *req) {
+         argv[1] = Nan::New<v8::Integer>((int32_t)data->result);
+     }
+ 
+-    data->callback->Call(2, argv);
++    data->callback->Call(Nan::GetCurrentContext()->Global(), 2, argv);
+ 
+     uv_mutex_lock(&write_queue_mutex);
+     ngx_queue_remove(&queuedWrite->queue);
+@@ -186,17 +187,12 @@ void BTSerialPortBinding::EIO_AfterRead(uv_work_t *req) {
+         argv[0] = Nan::Error("Error reading from connection");
+         argv[1] = Nan::Undefined();
+     } else {
+-        Local<Object> globalObj = Nan::GetCurrentContext()->Global();
+-        Local<Function> bufferConstructor = Local<Function>::Cast(globalObj->Get(Nan::New("Buffer").ToLocalChecked()));
+-        Local<Value> constructorArgs[1] = { Nan::New<v8::Integer>(baton->size) };
+-        Local<Object> resultBuffer = Nan::NewInstance(bufferConstructor, 1, constructorArgs).ToLocalChecked();
+-        memcpy(Buffer::Data(resultBuffer), baton->result, baton->size);
+-
++        Local<Object> resultBuffer = Nan::CopyBuffer((const char*)baton->result, baton->size).ToLocalChecked();
+         argv[0] = Nan::Undefined();
+         argv[1] = resultBuffer;
+     }
+ 
+-    baton->cb->Call(2, argv);
++    baton->cb->Call(Nan::GetCurrentContext()->Global(), 2, argv);
+ 
+     if (try_catch.HasCaught()) {
+         Nan::FatalException(try_catch);
+@@ -361,7 +357,7 @@ NAN_METHOD(BTSerialPortBinding::Read) {
+         argv[1] = Nan::Undefined();
+ 
+         Nan::Callback *nc = new Nan::Callback(cb);
+-        nc->Call(2, argv);
++        nc->Call(Nan::GetCurrentContext()->Global(), 2, argv);
+     } else {
+         read_baton_t *baton = new read_baton_t();
+         baton->rfcomm = rfcomm;
+diff --git a/src/osx/DeviceINQ.mm b/src/osx/DeviceINQ.mm
+index 7c58c05f66e49e5ae4b2a7790a4e4aa7717918da..c3504fffff635bec52d1ecfc6a9e0fdd63cd1bdf 100644
+--- a/src/osx/DeviceINQ.mm
++++ b/src/osx/DeviceINQ.mm
+@@ -62,6 +62,7 @@ class InquireWorker : public Nan::AsyncWorker {
+   // so it is safe to use V8 again
+   void HandleOKCallback () {
+     Nan::HandleScope scope;
++    Local<Context> ctx = Nan::GetCurrentContext();
+     struct bt_device device;
+     NSValue *boxedDevice;
+ 
+@@ -72,10 +73,10 @@ class InquireWorker : public Nan::AsyncWorker {
+             Nan::New(device.address).ToLocalChecked(),
+             Nan::New(device.name).ToLocalChecked()
+         };
+-        found->Call(2, argv);
++        found->Call(ctx->Global(), 2, argv);
+     }
+ 
+-    callback->Call(0, 0);
++    callback->Call(ctx->Global(), 0, nullptr);
+     [inquiryResult release];
+   }
+ 
+@@ -103,10 +104,11 @@ void DeviceINQ::EIO_AfterSdpSearch(uv_work_t *req) {
+ 
+     Nan::TryCatch try_catch;
+ 
++    Local<Context> ctx = Nan::GetCurrentContext();
+     Local<Value> argv[] = {
+         Nan::New(baton->channelID)
+     };
+-    baton->cb->Call(1, argv);
++    baton->cb->Call(ctx->Global(), 1, argv);
+ 
+     if (try_catch.HasCaught()) {
+         Nan::FatalException(try_catch);
+@@ -212,6 +214,7 @@ NAN_METHOD(DeviceINQ::InquireSync) {
+     Nan::Callback *found = new Nan::Callback(info[0].As<Function>());
+     Nan::Callback *callback = new Nan::Callback(info[1].As<Function>());
+ 
++    Local<Context> ctx = Nan::GetCurrentContext();
+     NSValue *boxedDevice;
+     NSArray *inquiryResult = doInquire();
+     NSEnumerator *enumerator = [inquiryResult objectEnumerator];
+@@ -224,10 +227,10 @@ NAN_METHOD(DeviceINQ::InquireSync) {
+             Nan::New(device.name).ToLocalChecked()
+         };
+ 
+-        found->Call(2, argv);
++        found->Call(ctx->Global(), 2, argv);
+     }
+ 
+-    callback->Call(0, 0);
++    callback->Call(ctx->Global(), 0, nullptr);
+     [inquiryResult release];
+ 
+     return;
+@@ -277,6 +280,7 @@ NAN_METHOD(DeviceINQ::ListPairedDevices) {
+ 
+     NSArray *pairedDevices = [IOBluetoothDevice pairedDevices];
+ 
++    Local<Context> ctx = Nan::GetCurrentContext();
+     Local<Array> resultArray = Nan::New<v8::Array>((int)pairedDevices.count);
+ 
+     // Builds an array of objects representing a paired device:
+@@ -293,8 +297,8 @@ NAN_METHOD(DeviceINQ::ListPairedDevices) {
+ 
+         Local<Object> deviceObj = Nan::New<v8::Object>();
+ 
+-        deviceObj->Set(Nan::New("name").ToLocalChecked(), Nan::New([device.nameOrAddress UTF8String]).ToLocalChecked());
+-        deviceObj->Set(Nan::New("address").ToLocalChecked(), Nan::New([device.addressString UTF8String]).ToLocalChecked());
++        deviceObj->Set(ctx, Nan::New("name").ToLocalChecked(), Nan::New([device.nameOrAddress UTF8String]).ToLocalChecked());
++        deviceObj->Set(ctx, Nan::New("address").ToLocalChecked(), Nan::New([device.addressString UTF8String]).ToLocalChecked());
+ 
+         // A device may have multiple services, so enumerate each one
+         Local<Array> servicesArray = Nan::New<v8::Array>((int)device.services.count);
+@@ -304,24 +308,24 @@ NAN_METHOD(DeviceINQ::ListPairedDevices) {
+             [service getRFCOMMChannelID:&channelID];
+ 
+             Local<Object> serviceObj = Nan::New<v8::Object>();
+-            serviceObj->Set(Nan::New("channel").ToLocalChecked(), Nan::New((int)channelID));
++            serviceObj->Set(ctx, Nan::New("channel").ToLocalChecked(), Nan::New((int)channelID));
+ 
+             if ([service getServiceName])
+-                serviceObj->Set(Nan::New("name").ToLocalChecked(), Nan::New([[service getServiceName] UTF8String]).ToLocalChecked());
++                serviceObj->Set(ctx, Nan::New("name").ToLocalChecked(), Nan::New([[service getServiceName] UTF8String]).ToLocalChecked());
+             else
+-                serviceObj->Set(Nan::New("name").ToLocalChecked(), Nan::Undefined());
++                serviceObj->Set(ctx, Nan::New("name").ToLocalChecked(), Nan::Undefined());
+ 
+-            servicesArray->Set(j, serviceObj);
++            servicesArray->Set(ctx, j, serviceObj);
+         }
+-        deviceObj->Set(Nan::New("services").ToLocalChecked(), servicesArray);
++        deviceObj->Set(ctx, Nan::New("services").ToLocalChecked(), servicesArray);
+ 
+-        resultArray->Set(i, deviceObj);
++        resultArray->Set(ctx, i, deviceObj);
+     }
+ 
+     Local<Value> argv[1] = {
+         resultArray
+     };
+-    cb->Call(Nan::GetCurrentContext(), Nan::GetCurrentContext()->Global(), 1, argv);
++    cb->Call(ctx, ctx->Global(), 1, argv);
+ 
+     return;
+ }

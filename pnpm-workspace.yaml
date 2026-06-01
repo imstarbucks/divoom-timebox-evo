@@ -1,0 +1,5 @@
+allowBuilds:
+  bluetooth-serial-port: true
+  core-js: true
+patchedDependencies:
+  bluetooth-serial-port@2.2.7: patches/bluetooth-serial-port@2.2.7.patch
